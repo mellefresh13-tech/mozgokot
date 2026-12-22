@@ -1,6 +1,7 @@
 """FastAPI-приложение «МозгоКот»: REST для одиночных режимов, WebSocket для дуэлей и статика Mini App."""
 from __future__ import annotations
 
+import hmac
 import logging
 from contextlib import asynccontextmanager
 from typing import Literal
@@ -96,6 +97,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/favicon.ico", include_in_schema=False)
     async def favicon() -> FileResponse:
         return FileResponse(web_dir / "assets" / "favicon.svg", media_type="image/svg+xml")
+
+    @app.post("/telegram/webhook", include_in_schema=False)
+    async def telegram_webhook(request: Request) -> dict:
+        bot: TelegramBot | None = request.app.state.bot
+        if bot is None:
+            raise HTTPException(status_code=404, detail="Бот не подключён")
+        secret = request.headers.get("x-telegram-bot-api-secret-token", "")
+        if not hmac.compare_digest(secret, bot.webhook_secret):
+            raise HTTPException(status_code=403, detail="Неверный секрет вебхука")
+        try:
+            update = await request.json()
+        except Exception:  # noqa: BLE001
+            return {"ok": True}
+        await bot.handle_update(update)
+        return {"ok": True}
 
     @app.get("/healthz")
     async def healthz(request: Request) -> dict:

@@ -105,8 +105,8 @@ python -m venv .venv
 
 27 тестов: проверка подписи Telegram `initData`, одиночные режимы (очки, таймеры, лестница,
 идемпотентность ответов и `next`), дуэль по WebSocket (создание/вход по коду, готовность,
-раскрытие ответов, реванш, выход, forfeit, переподключение). Те же тесты выполняет
-GitHub Actions (`.github/workflows/ci.yml`).
+раскрытие ответов, реванш, выход, forfeit, переподключение), вебхук бота и фолбэк
+`PUBLIC_URL` из `RENDER_EXTERNAL_URL`.
 
 ---
 
@@ -147,39 +147,48 @@ GitHub Actions (`.github/workflows/ci.yml`).
 
 | Вариант | Как подходит | Что учесть |
 | --- | --- | --- |
-| **Render** (бесплатный Web Service из GitHub) | Бот и Mini App в одном процессе, HTTPS сразу | Бесплатный инстанс засыпает без трафика: первое открытие после сна может грузиться десятки секунд, затем «просыпается». SQLite на эфемерном диске — рейтинг сбрасывается при перезапуске/деплое. Актуальность бесплатного тарифа проверяйте при подключении |
+| **Render** (бесплатный Web Service из GitHub) | Бот и Mini App в одном процессе, HTTPS сразу; в репозитории готов `render.yaml` | Бесплатный инстанс засыпает без трафика: первое открытие после сна может грузиться десятки секунд. Вебхук бота будит сервис при командах в Telegram. SQLite на эфемерном диске — рейтинг сбрасывается при перезапуске/деплое. Актуальность бесплатного тарифа проверяйте при подключении |
 | **Hugging Face Spaces** (Docker Space, бесплатно) | Есть готовый `Dockerfile`, публичный HTTPS, WebSocket работает | Пространство тоже засыпает при простое; диск эфемерный. Приватность кода/пространства зависит от настроек |
 | **Koyeb / Fly.io / другие PaaS** | Деплой из GitHub или Docker | У каждого свои текущие лимиты и условия бесплатного тарифа — проверяйте перед выбором |
 | **Свой ПК + туннель** (демо) | `cloudflared tunnel --url http://127.0.0.1:8080` даёт временный HTTPS | Только пока включён компьютер — для друзей, пока не выбран постоянный хостинг |
 
 ### Важно про бесплатные тарифы
 
-- **Один процесс.** Комнаты дуэлей живут в памяти, бот работает через long polling. Запускайте
-  ровно один экземпляр приложения (`--workers 1`, без автоскейла), иначе дуэлянты могут попасть
-  на разные процессы.
+- **Один процесс.** Комнаты дуэлей живут в памяти, поэтому запускайте ровно один экземпляр
+  приложения (`--workers 1`, без автоскейла), иначе дуэлянты могут попасть на разные процессы.
 - **SQLite + эфемерный диск.** На бесплатных тарифах база `data/mozgokot.sqlite3` обычно
   пропадает при перезапуске. Для постоянного рейтинга нужно либо платное/бесплатное постоянное
   хранилище (диск/том), либо переход на внешнюю БД (например, Postgres или D1/Cloudflare).
   Сейчас это единственное, что мешает развернуть всё «навсегда и бесплатно» без оговорок.
-- **Долгий сон инстанса.** Если хостинг усыпляет процесс, long polling бота останавливается
-  вместе с ним; `/start` в этот момент может не ответить, пока сервис не разбудят. Mini App
-  по прямой ссылке `t.me/<бот>/quiz` при этом продолжает работать (после пробуждения).
+- **Долгий сон инстанса.** Когда есть HTTPS `PUBLIC_URL`, бот работает через вебхук
+  (`POST /telegram/webhook` с секретным заголовком): команда в Telegram сама будит бесплатный
+  сервис. Первое открытие после сна может занять десятки секунд, пока Render поднимает контейнер.
+  Локально без `PUBLIC_URL` бот работает через long polling.
 - **Cloudflare Workers** теоретически может заменить сервер (webhook вместо polling,
   Durable Objects для комнат, D1 для профилей), но это отдельная переписка бэкенда —
   текущий код рассчитан на обычный Python-процесс.
 
-### Деплой на Render вручную
+### Деплой на Render
 
-1. Залейте проект в репозиторий на GitHub (см. ниже).
-2. В Render: **New → Web Service** → подключите репозиторий.
-3. Настройки:
-   - **Build Command:** `pip install -r requirements.txt`
-   - **Start Command:** `uvicorn app.main:app --host 0.0.0.0 --port $PORT --ws websockets`
-   - **Health Check Path:** `/healthz`
-4. Environment Variables: `BOT_TOKEN`, `QUIZ_ENV=production`, `PUBLIC_URL=https://<имя-сервиса>.onrender.com`
-   (и при необходимости `WEBAPP_SHORT_NAME`).
-5. После первого деплоя откройте бота в Telegram: команды и кнопка меню настроятся сами.
-   Выполните `/newapp` в BotFather с тем же URL — и можно звать друзей.
+В репозитории лежит `render.yaml` (Blueprint): бесплатный Web Service, сборка из `Dockerfile`,
+health check `/healthz`, переменные `QUIZ_ENV=production`, `ENABLE_BOT=1`, `DB_PATH=/tmp/mozgokot.sqlite3`.
+`PUBLIC_URL` можно не задавать — на Render он берётся из системной переменной `RENDER_EXTERNAL_URL`.
+
+1. Залейте проект в репозиторий на GitHub.
+2. В [Render](https://dashboard.render.com/) выберите **New → Blueprint** и подключите репозиторий
+   (или откройте `https://render.com/deploy?repo=https://github.com/mellefresh13-tech/mozgokot`).
+3. Render покажет план из `render.yaml` и попросит значение `BOT_TOKEN` — вставьте токен от @BotFather.
+   Подтвердите создание сервиса и дождитесь статуса **Live**.
+4. Проверьте `https://<имя-сервиса>.onrender.com/healthz` — должно вернуться
+   `{"ok":true,"questions":13919}`. Бот при старте сам зарегистрирует вебхук, команды и кнопку
+   меню «Играть»; в логах Render будет `Mini App настроен ... (режим вебхука)`.
+5. В BotFather выполните `/newapp` с тем же URL и коротким именем `quiz` — после этого заработают
+   ссылки `t.me/<бот>/quiz` и приглашения в дуэль.
+
+Если создаёте Web Service вручную (**New → Web Service**): выберите **Docker** как runtime,
+инстанс **Free**, health check `/healthz`; в Environment задайте `BOT_TOKEN`, `QUIZ_ENV=production`,
+`ENABLE_BOT=1`, `DB_PATH=/tmp/mozgokot.sqlite3` (и при необходимости `WEBAPP_SHORT_NAME` и `PUBLIC_URL`).
+Порт Render передаёт в `PORT`, `Dockerfile` уже его слушает.
 
 ### Деплой через Docker (Hugging Face Spaces и др.)
 
@@ -198,10 +207,10 @@ GitHub Actions (`.github/workflows/ci.yml`).
 | --- | --- | --- |
 | `BOT_TOKEN` | — | Токен Telegram-бота. Без него бот не запускается |
 | `BOT_USERNAME` | определяется через `getMe` | Username бота без `@` |
-| `PUBLIC_URL` | — | Публичный HTTPS-адрес приложения: кнопка меню, ссылки-приглашения |
+| `PUBLIC_URL` | `RENDER_EXTERNAL_URL` на Render | Публичный HTTPS-адрес приложения: кнопка меню, ссылки-приглашения, вебхук |
 | `WEBAPP_SHORT_NAME` | `quiz` | Короткое имя Mini App из `/newapp` в BotFather |
 | `QUIZ_ENV` | `development` | `production` — только вход через Telegram; иначе разрешён гостевой вход |
-| `ENABLE_BOT` | `1` | Запускать long polling бота внутри приложения |
+| `ENABLE_BOT` | `1` | Запускать бота: при HTTPS `PUBLIC_URL` — вебхук, иначе long polling |
 | `HOST`, `PORT` | `127.0.0.1`, `8080` | Адрес и порт (при запуске `python -m app.main`) |
 | `DB_PATH` | `data/mozgokot.sqlite3` | Файл базы SQLite |
 | `DUEL_COUNTDOWN_MS` | `3000` | Отсчёт перед дуэлью |
@@ -225,7 +234,7 @@ mozgokot/
 │  ├─ solo.py            # спринт и лестница (серверная логика и таймеры)
 │  ├─ duel.py            # комнаты дуэли, WebSocket-протокол, реванш, forfeit
 │  ├─ db.py              # SQLite: профили, XP, достижения, рейтинги
-│  └─ bot.py             # Telegram-бот: long polling, команды, кнопки
+│  └─ bot.py             # Telegram-бот: вебхук, long polling, команды, кнопки
 ├─ web/                  # Mini App без сборки
 │  ├─ index.html
 │  ├─ css/               # base.css (токены и каркас), screens.css (экраны)
@@ -233,8 +242,8 @@ mozgokot/
 │  └─ js/                # api, core, ui, icons, mascot, sound, views, solo, duel, duel_views, app
 ├─ data/questions.json   # 13 919 вопросов (производная от WWBM RU API, MIT)
 ├─ scripts/fetch_questions.py
-├─ tests/                # pytest: auth, solo, duel
-├─ .github/workflows/ci.yml
+├─ tests/                # pytest: auth, solo, duel, bot
+├─ render.yaml           # Blueprint бесплатного Web Service на Render
 ├─ Dockerfile
 ├─ requirements.txt / requirements-dev.txt
 └─ .env.example

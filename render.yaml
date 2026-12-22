@@ -1,0 +1,22 @@
+﻿# Blueprint для бесплатного Web Service на Render: https://render.com/deploy?repo=https://github.com/mellefresh13-tech/mozgokot
+# BOT_TOKEN не хранится в репозитории: Render запросит его при создании сервиса (sync: false).
+services:
+  - type: web
+    name: mozgokot
+    runtime: docker
+    plan: free
+    region: frankfurt
+    branch: main
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: BOT_TOKEN
+        sync: false
+      - key: QUIZ_ENV
+        value: production
+      - key: ENABLE_BOT
+        value: "1"
+      - key: WEBAPP_SHORT_NAME
+        value: quiz
+      - key: DB_PATH
+        value: /tmp/mozgokot.sqlite3

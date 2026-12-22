@@ -82,10 +82,12 @@ def load_settings(env_file: Path | None = None) -> Settings:
     db_path = Path(db_raw)
     if not db_path.is_absolute():
         db_path = BASE_DIR / db_path
+    # Render сам передаёт внешний HTTPS-адрес сервиса в RENDER_EXTERNAL_URL.
+    public_url = os.environ.get("PUBLIC_URL", "").strip() or os.environ.get("RENDER_EXTERNAL_URL", "").strip()
     return Settings(
         bot_token=os.environ.get("BOT_TOKEN", "").strip(),
         bot_username=os.environ.get("BOT_USERNAME", "").strip().lstrip("@"),
-        public_url=os.environ.get("PUBLIC_URL", "").strip().rstrip("/"),
+        public_url=public_url.rstrip("/"),
         app_short_name=os.environ.get("WEBAPP_SHORT_NAME", "quiz").strip() or "quiz",
         quiz_env=os.environ.get("QUIZ_ENV", "development").strip() or "development",
         db_path=db_path,

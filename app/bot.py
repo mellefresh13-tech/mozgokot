@@ -1,7 +1,8 @@
-"""Telegram-бот: точка входа в Mini App, long polling и кнопка меню."""
+"""Telegram-бот: точка входа в Mini App, вебхук (на HTTPS-хостинге) и long polling (локально)."""
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import logging
 import re
@@ -27,6 +28,10 @@ class TelegramBot:
         self._stop = asyncio.Event()
         self._offset: int | None = None
         self._username = settings.bot_username
+        # Секрет проверки вебхука стабилен для токена: переживает перезапуски процесса.
+        self.webhook_secret = hashlib.sha256(
+            f"mozgokot-webhook:{settings.bot_token}".encode("utf-8")
+        ).hexdigest()[:48]
 
     async def api(self, method: str, **params) -> object:
         response = await self._client.post(method, json=params)
@@ -72,7 +77,15 @@ class TelegramBot:
                 {"type": "web_app", "text": "Играть", "web_app": {"url": self.settings.public_url}}
             ),
         )
-        logger.info("Mini App настроен: %s", self.settings.webapp_link or self.settings.public_url)
+        # На хостинге с HTTPS работает вебхук: Telegram сам будит заснувший бесплатный сервис.
+        await self.api(
+            "setWebhook",
+            url=f"{self.settings.public_url}/telegram/webhook",
+            secret_token=self.webhook_secret,
+            allowed_updates=["message"],
+            drop_pending_updates=False,
+        )
+        logger.info("Mini App настроен: %s (режим вебхука)", self.settings.webapp_link or self.settings.public_url)
         return True
 
     def start(self) -> None:
@@ -103,8 +116,14 @@ class TelegramBot:
             except Exception as exc:  # noqa: BLE001
                 logger.warning("Не удалось настроить бота: %s", self._hide(exc))
                 configured = False
-            if not configured:
-                logger.warning("Бот работает в ограниченном режиме: укажите PUBLIC_URL (HTTPS) и перезапустите")
+            if configured:
+                # Вебхук зарегистрирован: входящие обновления приходят на /telegram/webhook.
+                return
+            logger.warning("Бот работает в режиме long polling (PUBLIC_URL не задан или настройка не удалась)")
+            try:
+                await self.api("deleteWebhook", drop_pending_updates=False)
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("Не удалось снять вебхук перед long polling: %s", self._hide(exc))
 
             while not self._stop.is_set():
                 try:
@@ -117,10 +136,7 @@ class TelegramBot:
                     for update in updates:
                         if isinstance(update, dict) and isinstance(update.get("update_id"), int):
                             self._offset = update["update_id"] + 1
-                        try:
-                            await self._handle_update(update)
-                        except Exception:  # noqa: BLE001
-                            logger.exception("Ошибка обработки обновления Telegram")
+                        await self.handle_update(update)
                 except asyncio.CancelledError:
                     raise
                 except Exception as exc:  # noqa: BLE001
@@ -131,6 +147,13 @@ class TelegramBot:
                         pass
         except asyncio.CancelledError:
             return
+
+    async def handle_update(self, update: object) -> None:
+        """Обработка одного обновления: из вебхука или из очереди long polling."""
+        try:
+            await self._handle_update(update)
+        except Exception:  # noqa: BLE001
+            logger.exception("Ошибка обработки обновления Telegram")
 
     async def _handle_update(self, update: object) -> None:
         if not isinstance(update, dict):
