@@ -1,0 +1,24 @@
+# Окружение и секреты
+.venv/
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Локальная база, логи, служебные файлы
+data/*.sqlite3
+data/*.sqlite3-*
+data/*.log
+data/*.pid
+
+# ОС и редакторы
+Thumbs.db
+.DS_Store
+.idea/
+.vscode/

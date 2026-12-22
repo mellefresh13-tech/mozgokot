@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+  <meta name="theme-color" content="#0A0720">
+  <meta name="description" content="МозгоКот — викторина на эрудицию: спринт, лестница и дуэли 1×1 в Telegram.">
+  <title>МозгоКот — викторина на эрудицию</title>
+  <link rel="icon" href="/static/assets/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/static/assets/favicon.svg">
+  <link rel="preload" href="/static/assets/fonts/manrope-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/static/assets/fonts/unbounded-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/static/assets/fonts/fonts.css">
+  <link rel="stylesheet" href="/static/css/base.css">
+  <link rel="stylesheet" href="/static/css/screens.css">
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+</head>
+<body>
+  <div class="backdrop" aria-hidden="true">
+    <span class="orb orb--1"></span>
+    <span class="orb orb--2"></span>
+    <span class="orb orb--3"></span>
+    <span class="stars"></span>
+  </div>
+
+  <div id="app" class="app" aria-live="polite">
+    <div class="boot">
+      <div class="boot-mark">
+        <svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="19" fill="#FFB25C"/><path d="M14 31 11 13l14 8h14l14-8-3 18" fill="#241A52"/><circle cx="32" cy="35" r="19" fill="#241A52"/></svg>
+      </div>
+    </div>
+  </div>
+
+  <nav id="tabbar" class="tabbar" aria-label="Разделы" hidden></nav>
+  <div id="toast-root" class="toast-root" aria-live="polite"></div>
+  <div id="modal-root"></div>
+  <canvas id="confetti" class="confetti" aria-hidden="true"></canvas>
+
+  <noscript>
+    <div class="noscript">Для игры «МозгоКот» нужен включённый JavaScript.</div>
+  </noscript>
+  <script type="module" src="/static/js/app.js"></script>
+</body>
+</html>
