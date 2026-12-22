@@ -89,12 +89,19 @@ class TelegramBot:
                 pass
         await self._client.aclose()
 
+    def _hide(self, value: object) -> str:
+        """Прячет токен бота в текстах ошибок (URL запросов содержат токен)."""
+        text = str(value)
+        if self.settings.bot_token:
+            text = text.replace(self.settings.bot_token, "***")
+        return text
+
     async def _run(self) -> None:
         try:
             try:
                 configured = await self.setup()
             except Exception as exc:  # noqa: BLE001
-                logger.warning("Не удалось настроить бота: %s", exc)
+                logger.warning("Не удалось настроить бота: %s", self._hide(exc))
                 configured = False
             if not configured:
                 logger.warning("Бот работает в ограниченном режиме: укажите PUBLIC_URL (HTTPS) и перезапустите")
@@ -117,7 +124,7 @@ class TelegramBot:
                 except asyncio.CancelledError:
                     raise
                 except Exception as exc:  # noqa: BLE001
-                    logger.warning("Сбой long polling: %s", exc)
+                    logger.warning("Сбой long polling: %s", self._hide(exc))
                     try:
                         await asyncio.wait_for(self._stop.wait(), timeout=3)
                     except asyncio.TimeoutError:

@@ -52,6 +52,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         logging.basicConfig(level=getattr(logging, str(app_settings.log_level).upper(), logging.INFO))
+        # httpx на уровне INFO печатает URL запросов, а в URL бота лежит токен.
+        logging.getLogger("httpx").setLevel(logging.WARNING)
+        logging.getLogger("httpcore").setLevel(logging.WARNING)
         bank = QuestionBank(app_settings.questions_path)
         db = Database(app_settings.db_path)
         app.state.settings = app_settings
